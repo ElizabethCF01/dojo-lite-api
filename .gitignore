@@ -1,0 +1,15 @@
+node_modules/
+dist/
+
+# Local SQLite database (libSQL) — never commit
+*.db
+*.db-shm
+*.db-wal
+
+# Secrets
+.env
+.env.local
+.env.*.local
+
+# OS / editor
+.DS_Store
