@@ -101,11 +101,13 @@ async function main() {
   await db
     .insert(enrollments)
     .values(students.map((s) => ({ classId: mathClass.id, studentId: s.id })));
-  await db.insert(enrollments).values(
-    students
-      .slice(0, 2)
-      .map((s) => ({ classId: csClass.id, studentId: s.id })),
-  );
+  await db
+    .insert(enrollments)
+    .values(
+      students
+        .slice(0, 2)
+        .map((s) => ({ classId: csClass.id, studentId: s.id })),
+    );
 
   console.log('Creating quizzes...');
   const additionQuiz = await createQuiz(mathClass.id, {
@@ -113,11 +115,7 @@ async function main() {
     questions: [
       {
         text: 'What is 2 + 2?',
-        options: [
-          { text: '3' },
-          { text: '4', correct: true },
-          { text: '5' },
-        ],
+        options: [{ text: '3' }, { text: '4', correct: true }, { text: '5' }],
       },
       {
         text: 'What is 7 + 6?',
@@ -143,18 +141,11 @@ async function main() {
     questions: [
       {
         text: 'What is 1010 in decimal?',
-        options: [
-          { text: '8' },
-          { text: '10', correct: true },
-          { text: '12' },
-        ],
+        options: [{ text: '8' }, { text: '10', correct: true }, { text: '12' }],
       },
       {
         text: 'Result of true AND false?',
-        options: [
-          { text: 'true' },
-          { text: 'false', correct: true },
-        ],
+        options: [{ text: 'true' }, { text: 'false', correct: true }],
       },
     ],
   });
@@ -201,9 +192,21 @@ async function main() {
   console.log('\nSeed complete. All accounts use password:', PASSWORD);
   console.table([
     { email: 'ada@dojolite.test', role: 'teacher', class: 'Math 101 (MATH01)' },
-    { email: 'alan@dojolite.test', role: 'teacher', class: 'Intro to CS (CS1000)' },
-    { email: 'sam@dojolite.test', role: 'student', class: 'Math 101, Intro to CS' },
-    { email: 'lia@dojolite.test', role: 'student', class: 'Math 101, Intro to CS' },
+    {
+      email: 'alan@dojolite.test',
+      role: 'teacher',
+      class: 'Intro to CS (CS1000)',
+    },
+    {
+      email: 'sam@dojolite.test',
+      role: 'student',
+      class: 'Math 101, Intro to CS',
+    },
+    {
+      email: 'lia@dojolite.test',
+      role: 'student',
+      class: 'Math 101, Intro to CS',
+    },
     { email: 'noa@dojolite.test', role: 'student', class: 'Math 101' },
     { email: 'ravi@dojolite.test', role: 'student', class: 'Math 101' },
   ]);

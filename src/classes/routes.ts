@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { authMiddleware, requireRole } from '../auth/middleware.js';
 import { db } from '../db/client.js';
 import { classes, enrollments, users } from '../db/schema.js';
+import { assertClassOwner } from '../lib/access.js';
 import type { AppEnv } from '../lib/types.js';
 import { validate } from '../lib/validate.js';
 
@@ -34,6 +35,10 @@ async function uniqueJoinCode(): Promise<string> {
 
 const createClassSchema = z.object({ name: z.string().min(1).max(120) });
 const joinSchema = z.object({ joinCode: z.string().min(1) });
+const pointsSchema = z.object({
+  studentId: z.string().min(1),
+  delta: z.union([z.literal(1), z.literal(-1)]),
+});
 
 export const classRoutes = new Hono<AppEnv>()
   .use('*', authMiddleware)
@@ -123,10 +128,44 @@ export const classRoutes = new Hono<AppEnv>()
         id: users.id,
         name: users.name,
         email: users.email,
+        avatar: users.avatar,
+        points: enrollments.points,
         enrolledAt: enrollments.createdAt,
       })
       .from(enrollments)
       .innerJoin(users, eq(enrollments.studentId, users.id))
       .where(eq(enrollments.classId, classId));
     return c.json({ students: roster });
-  });
+  })
+
+  // Teacher (owner) awards or removes a point for a student in their class.
+  .post(
+    '/:id/points',
+    requireRole('teacher'),
+    validate('json', pointsSchema),
+    async (c) => {
+      const classId = c.req.param('id');
+      const { studentId, delta } = c.req.valid('json');
+      await assertClassOwner(classId, c.get('user'));
+
+      const enrollment = await db.query.enrollments.findFirst({
+        where: and(
+          eq(enrollments.classId, classId),
+          eq(enrollments.studentId, studentId),
+        ),
+      });
+      if (!enrollment) {
+        throw new HTTPException(404, { message: 'Student not in this class' });
+      }
+
+      const [updated] = await db
+        .update(enrollments)
+        .set({ points: enrollment.points + delta })
+        .where(eq(enrollments.id, enrollment.id))
+        .returning({
+          studentId: enrollments.studentId,
+          points: enrollments.points,
+        });
+      return c.json({ student: updated });
+    },
+  );

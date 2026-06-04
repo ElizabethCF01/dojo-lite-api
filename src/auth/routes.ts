@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { users } from '../db/schema.js';
+import { classes, enrollments, users } from '../db/schema.js';
 import { hashPassword, verifyPassword } from '../lib/password.js';
 import type { AppEnv } from '../lib/types.js';
 import { validate } from '../lib/validate.js';
@@ -15,6 +15,7 @@ const registerSchema = z.object({
   password: z.string().min(8),
   name: z.string().min(1),
   role: z.enum(['teacher', 'student']),
+  joinCode: z.string().optional(),
 });
 
 const loginSchema = z.object({
@@ -24,7 +25,7 @@ const loginSchema = z.object({
 
 export const authRoutes = new Hono<AppEnv>()
   .post('/register', validate('json', registerSchema), async (c) => {
-    const { email, password, name, role } = c.req.valid('json');
+    const { email, password, name, role, joinCode } = c.req.valid('json');
 
     const existing = await db.query.users.findFirst({
       where: eq(users.email, email),
@@ -33,20 +34,40 @@ export const authRoutes = new Hono<AppEnv>()
       throw new HTTPException(409, { message: 'Email already registered' });
     }
 
-    const passwordHash = await hashPassword(password);
-    const [user] = await db
-      .insert(users)
-      .values({ email, passwordHash, name, role })
-      .returning({
-        id: users.id,
-        email: users.email,
-        name: users.name,
-        role: users.role,
+    // Students may join a class on sign-up via its code. Validate before
+    // creating anything so we never leave an orphaned account.
+    let targetClassId: string | null = null;
+    if (role === 'student' && joinCode) {
+      const target = await db.query.classes.findFirst({
+        where: eq(classes.joinCode, joinCode.toUpperCase()),
       });
-
-    if (!user) {
-      throw new HTTPException(500, { message: 'Failed to create user' });
+      if (!target) {
+        throw new HTTPException(404, { message: 'No class with that code' });
+      }
+      targetClassId = target.id;
     }
+
+    const passwordHash = await hashPassword(password);
+    const user = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(users)
+        .values({ email, passwordHash, name, role })
+        .returning({
+          id: users.id,
+          email: users.email,
+          name: users.name,
+          role: users.role,
+        });
+      if (!created) {
+        throw new HTTPException(500, { message: 'Failed to create user' });
+      }
+      if (targetClassId) {
+        await tx
+          .insert(enrollments)
+          .values({ classId: targetClassId, studentId: created.id });
+      }
+      return created;
+    });
 
     const token = await signToken(user);
     return c.json({ user, token }, 201);

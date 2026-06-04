@@ -25,6 +25,7 @@ export const users = sqliteTable('users', {
   passwordHash: text('password_hash').notNull(),
   name: text('name').notNull(),
   role: text('role', { enum: ['teacher', 'student'] }).notNull(),
+  avatar: text('avatar'),
   createdAt: createdAt(),
 });
 
@@ -49,6 +50,7 @@ export const enrollments = sqliteTable(
     studentId: text('student_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    points: integer('points').notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => ({
