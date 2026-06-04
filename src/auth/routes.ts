@@ -23,6 +23,10 @@ const loginSchema = z.object({
   password: z.string().min(1),
 });
 
+const avatarSchema = z.object({
+  avatar: z.record(z.string(), z.string()).nullable(),
+});
+
 export const authRoutes = new Hono<AppEnv>()
   .post('/register', validate('json', registerSchema), async (c) => {
     const { email, password, name, role, joinCode } = c.req.valid('json');
@@ -57,6 +61,7 @@ export const authRoutes = new Hono<AppEnv>()
           email: users.email,
           name: users.name,
           role: users.role,
+          avatar: users.avatar,
         });
       if (!created) {
         throw new HTTPException(500, { message: 'Failed to create user' });
@@ -93,9 +98,22 @@ export const authRoutes = new Hono<AppEnv>()
         email: user.email,
         name: user.name,
         role: user.role,
+        avatar: user.avatar,
       },
       token,
     });
   })
-  // Returns the current user — handy smoke test for a guarded route.
-  .get('/me', authMiddleware, (c) => c.json({ user: c.get('user') }));
+  .get('/me', authMiddleware, (c) => c.json({ user: c.get('user') }))
+  .patch(
+    '/me/avatar',
+    authMiddleware,
+    validate('json', avatarSchema),
+    async (c) => {
+      const { avatar } = c.req.valid('json');
+      await db
+        .update(users)
+        .set({ avatar: avatar ? JSON.stringify(avatar) : null })
+        .where(eq(users.id, c.get('user').id));
+      return c.json({ ok: true });
+    },
+  );
