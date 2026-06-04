@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { authMiddleware, requireRole } from '../auth/middleware.js';
 import { db } from '../db/client.js';
 import { classes, enrollments, users } from '../db/schema.js';
-import { assertClassOwner } from '../lib/access.js';
+import { assertClassMember, assertClassOwner } from '../lib/access.js';
 import type { AppEnv } from '../lib/types.js';
 import { validate } from '../lib/validate.js';
 
@@ -168,4 +168,21 @@ export const classRoutes = new Hono<AppEnv>()
         });
       return c.json({ student: updated });
     },
-  );
+  )
+
+  // Standings for any class member (teacher owner or enrolled student); no emails.
+  .get('/:id/leaderboard', async (c) => {
+    const classId = c.req.param('id');
+    await assertClassMember(classId, c.get('user'));
+    const rows = await db
+      .select({
+        id: users.id,
+        name: users.name,
+        avatar: users.avatar,
+        points: enrollments.points,
+      })
+      .from(enrollments)
+      .innerJoin(users, eq(enrollments.studentId, users.id))
+      .where(eq(enrollments.classId, classId));
+    return c.json({ students: rows });
+  });
